@@ -1,0 +1,185 @@
+{
+  "info": {
+    "name": "Orders API",
+    "_postman_id": "orders-collection-v1",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl",     "value": "http://localhost:3000" },
+    { "key": "userToken",   "value": "<JWT пользователя>" },
+    { "key": "adminToken",  "value": "<JWT администратора>" },
+    { "key": "userBToken",  "value": "<JWT пользователя Б>" },
+    { "key": "orderId",     "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "1. Оформить заказ (checkout)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{userToken}}" },
+          { "key": "Content-Type",  "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/orders/checkout"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.test('Есть order.id', () => pm.expect(body.order).to.have.property('id'));",
+              "pm.collectionVariables.set('orderId', body.order.id);",
+              "pm.test('Статус = new', () => pm.expect(body.order.status).to.eql('new'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Повторный checkout — корзина пуста (400)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
+        "url": "{{baseUrl}}/orders/checkout"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('400 пустая корзина', () => pm.response.to.have.status(400));",
+              "pm.test('Сообщение об ошибке', () => pm.expect(pm.response.json().error).to.include('пуст'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Мои заказы — пользователь А",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{userToken}}" }],
+        "url": "{{baseUrl}}/my-orders"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const { orders } = pm.response.json();",
+              "pm.test('Список не пуст', () => pm.expect(orders.length).to.be.above(0));",
+              "pm.test('Есть items в заказе', () => pm.expect(orders[0].items).to.be.an('array'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Мои заказы — пользователь Б (изоляция)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{userBToken}}" }],
+        "url": "{{baseUrl}}/my-orders"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "const { orders } = pm.response.json();",
+              "pm.test('Заказы пользователя А не видны', () => pm.expect(orders).to.be.empty);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Смена статуса — обычный юзер (403)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{userToken}}" },
+          { "key": "Content-Type",  "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"status\": \"paid\"}" },
+        "url": "{{baseUrl}}/orders/{{orderId}}/status"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('403 Forbidden для обычного юзера', () => pm.response.to.have.status(403));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Смена статуса — администратор (200)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+          { "key": "Content-Type",  "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"status\": \"paid\"}" },
+        "url": "{{baseUrl}}/orders/{{orderId}}/status"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 OK', () => pm.response.to.have.status(200));",
+              "pm.test('Статус обновлён до paid', () => pm.expect(pm.response.json().order.status).to.eql('paid'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Недопустимый статус (400)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{adminToken}}" },
+          { "key": "Content-Type",  "value": "application/json" }
+        ],
+        "body": { "mode": "raw", "raw": "{\"status\": \"hacked\"}" },
+        "url": "{{baseUrl}}/orders/{{orderId}}/status"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('400 неверный статус', () => pm.response.to.have.status(400));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "8. Без токена (401)",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/orders/checkout"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('401 без токена', () => pm.response.to.have.status(401));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
